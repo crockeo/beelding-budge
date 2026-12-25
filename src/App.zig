@@ -7,9 +7,13 @@ const beelding = @import("beelding");
 const SqliteStorage = beelding.components.storage.SqliteStorage;
 const dvui = @import("dvui");
 
+const Categories = @import("screens/Categories.zig");
 const Date = @import("Date.zig");
 const Home = @import("screens/Home.zig");
+const Recurring = @import("screens/Recurring.zig");
 const Store = @import("Store.zig");
+const Transactions = @import("screens/Transactions.zig");
+const UUID = beelding.UUID;
 
 gpa: std.mem.Allocator,
 io: Io,
@@ -21,7 +25,13 @@ changed: std.atomic.Value(bool),
 arena: std.heap.ArenaAllocator,
 snapshot: Store.Snapshot,
 today: Date,
+screen: Screen,
 home: Home,
+transactions: Transactions,
+recurring: Recurring,
+categories: Categories,
+
+const Screen = enum { home, transactions, recurring, categories };
 
 pub fn init(process: std.process.Init, window: *dvui.Window) !*App {
     const self = try process.gpa.create(App);
@@ -41,7 +51,11 @@ pub fn init(process: std.process.Init, window: *dvui.Window) !*App {
         .arena = .init(process.gpa),
         .snapshot = .{},
         .today = try Date.today(process.io),
+        .screen = .home,
         .home = .{},
+        .transactions = .{},
+        .recurring = .{},
+        .categories = .{},
     };
     errdefer self.sqlite.deinit();
     errdefer self.arena.deinit();
@@ -70,7 +84,17 @@ pub fn show(self: *App) !void {
         dvui.timer(timer_id, 60 * std.time.us_per_s);
     }
 
-    self.home.show(self);
+    self.show_navigation();
+    switch (self.screen) {
+        inline else => |screen| @field(self, @tagName(screen)).show(self),
+    }
+}
+
+pub fn category_name(self: *const App, id: ?UUID) []const u8 {
+    return switch (self.snapshot.envelope(id)) {
+        .category => |category| category.value.name,
+        else => "Primary",
+    };
 }
 
 pub fn succeeded(_: *App, result: Store.Error!void) bool {
@@ -84,6 +108,35 @@ pub fn succeeded(_: *App, result: Store.Error!void) bool {
         return false;
     };
     return true;
+}
+
+fn show_navigation(self: *App) void {
+    var row = dvui.box(@src(), .{ .dir = .horizontal, .equal_space = true }, .{ .expand = .horizontal });
+    defer row.deinit();
+
+    inline for (.{
+        .{ Screen.home, "Home" },
+        .{ Screen.transactions, "Transactions" },
+        .{ Screen.recurring, "Recurring" },
+        .{ Screen.categories, "Categories" },
+    }, 0..) |item, i| {
+        const screen, const label = item;
+        if (dvui.button(@src(), label, .{}, .{
+            .id_extra = i,
+            .expand = .horizontal,
+            .style = if (self.screen == screen) .highlight else .control,
+        })) {
+            self.open(screen);
+        }
+    }
+}
+
+fn open(self: *App, screen: Screen) void {
+    self.screen = screen;
+    switch (screen) {
+        .home => self.home.form.wants_focus = true,
+        inline else => |other| @field(self, @tagName(other)) = .{},
+    }
 }
 
 fn reload_if_stale(self: *App) !void {

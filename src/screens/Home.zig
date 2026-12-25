@@ -25,12 +25,8 @@ fn show_selected(self: *Home, app: *App) void {
     var column = dvui.box(@src(), .{}, .{ .expand = .horizontal, .padding = .all(24) });
     defer column.deinit();
 
-    const name = switch (app.snapshot.envelope(self.form.category_id)) {
-        .category => |category| category.value.name,
-        else => "Primary",
-    };
     const balance = app.snapshot.balance(app.today, self.form.category_id);
-    dvui.labelNoFmt(@src(), name, .{}, .{ .gravity_x = 0.5 });
+    dvui.labelNoFmt(@src(), app.category_name(self.form.category_id), .{}, .{ .gravity_x = 0.5 });
     dvui.labelNoFmt(@src(), widgets.amount(balance.available_today), .{}, .{
         .font = dvui.Font.theme(.title).withSize(44),
         .gravity_x = 0.5,

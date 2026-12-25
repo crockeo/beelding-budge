@@ -26,6 +26,8 @@ A local-first version of budge for computers: a native window over beelding's st
 
 ## Data
 
+Stored in `$XDG_DATA_HOME/budge/budge.db`, or `~/.local/share/budge/budge.db` if that isn't set.
+
 Every block's `contents` is JSON.
 
 | Kind | Fields |
@@ -65,7 +67,7 @@ On launch, when the local date changes, and after recurring transactions or cate
 
 ## Steps
 
-Each step is reviewed and committed before the next one starts.
+All done on 2026-12-24.
 
 1. **Scaffold:** Nix files, build files, and an empty window.
 2. **Budgeting math:** dates, spreading, available today and remaining this month. No storage or interface.

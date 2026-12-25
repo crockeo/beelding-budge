@@ -7,6 +7,7 @@ const UUID = @import("beelding").UUID;
 
 const money = @import("money.zig");
 const Store = @import("Store.zig");
+const widgets = @import("widgets.zig");
 
 amount: [32]u8 = @splat(0),
 description: [256]u8 = @splat(0),
@@ -15,9 +16,13 @@ is_income: bool = false,
 wants_focus: bool = true,
 
 pub fn init(arena: std.mem.Allocator, value: Store.Edit) error{OutOfMemory}!Form {
-    var self: Form = .{ .category_id = value.category_id, .is_income = value.cents < 0 };
-    copy_text(&self.amount, try money.format(arena, @intCast(@abs(value.cents))));
-    copy_text(&self.description, value.description);
+    var self: Form = .{
+        .category_id = value.category_id,
+        .is_income = value.cents < 0,
+        .wants_focus = false,
+    };
+    widgets.copy_text(&self.amount, try money.format(arena, @intCast(@abs(value.cents))));
+    widgets.copy_text(&self.description, value.description);
     return self;
 }
 
@@ -100,13 +105,4 @@ fn show_category(self: *Form, snapshot: *const Store.Snapshot) error{OutOfMemory
     if (dvui.dropdown(@src(), names.items, .{ .choice = &selected }, .{}, .{ .expand = .horizontal })) {
         self.category_id = ids.items[selected];
     }
-}
-
-fn copy_text(buffer: []u8, text: []const u8) void {
-    var end = @min(text.len, buffer.len);
-    while (end < text.len and end > 0 and text[end] & 0xc0 == 0x80) {
-        end -= 1;
-    }
-    @memset(buffer, 0);
-    @memcpy(buffer[0..end], text[0..end]);
 }

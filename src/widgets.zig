@@ -8,6 +8,28 @@ pub fn amount(cents: i64) []const u8 {
     return money.format(dvui.currentWindow().arena(), cents) catch "$?";
 }
 
+pub fn signed_amount(cents: i64) []const u8 {
+    if (cents >= 0) {
+        return amount(cents);
+    }
+    return std.fmt.allocPrint(dvui.currentWindow().arena(), "+{s}", .{amount(-cents)}) catch "+$?";
+}
+
+pub fn header(src: std.builtin.SourceLocation, title: []const u8, back_label: ?[]const u8) bool {
+    var line = dvui.box(src, .{ .dir = .horizontal }, .{ .expand = .horizontal, .padding = .all(4) });
+    defer line.deinit();
+
+    const clicked = if (back_label) |label|
+        dvui.buttonIcon(@src(), label, dvui.entypo.chevron_left, .{}, .{}, .{ .gravity_y = 0.5 })
+    else
+        false;
+    dvui.labelNoFmt(@src(), title, .{}, .{ .font = .theme(.heading), .gravity_y = 0.5 });
+    if (clicked) {
+        dvui.refresh(null, @src(), null);
+    }
+    return clicked;
+}
+
 pub const Row = struct {
     title: []const u8,
     detail: []const u8 = "",
@@ -51,4 +73,13 @@ pub fn row(src: std.builtin.SourceLocation, index: usize, content: Row) bool {
         }
     }
     return button.clicked();
+}
+
+pub fn copy_text(buffer: []u8, text: []const u8) void {
+    var end = @min(text.len, buffer.len);
+    while (end < text.len and end > 0 and text[end] & 0xc0 == 0x80) {
+        end -= 1;
+    }
+    @memset(buffer, 0);
+    @memcpy(buffer[0..end], text[0..end]);
 }

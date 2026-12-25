@@ -34,6 +34,31 @@ pub fn first_day(self: Month) Date {
     return .{ .year = self.year, .month = self.month, .day = 1 };
 }
 
+pub fn name(self: Month) []const u8 {
+    return switch (self.month) {
+        1 => "January",
+        2 => "February",
+        3 => "March",
+        4 => "April",
+        5 => "May",
+        6 => "June",
+        7 => "July",
+        8 => "August",
+        9 => "September",
+        10 => "October",
+        11 => "November",
+        12 => "December",
+        else => unreachable,
+    };
+}
+
+pub fn previous(self: Month) Month {
+    if (self.month == 1) {
+        return .{ .year = self.year - 1, .month = 12 };
+    }
+    return .{ .year = self.year, .month = self.month - 1 };
+}
+
 pub fn next(self: Month) Month {
     if (self.month == 12) {
         return .{ .year = self.year + 1, .month = 1 };
