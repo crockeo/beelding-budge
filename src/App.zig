@@ -9,6 +9,7 @@ const dvui = @import("dvui");
 
 const Date = @import("Date.zig");
 const Store = @import("Store.zig");
+const Syncer = @import("Syncer.zig");
 const theme = @import("theme.zig");
 const widgets = @import("widgets.zig");
 
@@ -17,6 +18,7 @@ io: Io,
 window: *dvui.Window,
 sqlite: SqliteStorage,
 store: Store,
+syncer: Syncer,
 watcher: Io.Future(void),
 changed: std.atomic.Value(bool),
 arena: std.heap.ArenaAllocator,
@@ -63,6 +65,7 @@ pub fn init(process: std.process.Init, window: *dvui.Window) !*App {
         .window = window,
         .sqlite = try SqliteStorage.init(process.gpa, path, &Store.indexes),
         .store = undefined,
+        .syncer = undefined,
         .watcher = undefined,
         .changed = .init(false),
         .arena = .init(process.gpa),
@@ -81,12 +84,15 @@ pub fn init(process: std.process.Init, window: *dvui.Window) !*App {
     window.themeSet(theme.theme);
     try self.push(.{ .home = .{} });
     try self.reload();
+    try self.syncer.init(process, window, self.store.storage, std.fs.path.dirname(path).?);
+    errdefer self.syncer.deinit();
     self.watcher = try process.io.concurrent(watch, .{self});
     return self;
 }
 
 pub fn deinit(self: *App) void {
     self.watcher.cancel(self.io);
+    self.syncer.deinit();
     self.history.deinit(self.gpa);
     self.arena.deinit();
     self.sqlite.deinit();
@@ -158,6 +164,7 @@ pub fn succeeded(_: *App, result: Store.Error!void) bool {
 fn show_header(self: *App) void {
     var row = dvui.box(@src(), .{ .dir = .horizontal }, .{ .expand = .horizontal, .min_size_content = .height(20) });
     defer row.deinit();
+    self.show_sync_status();
     if (self.history.items.len == 1) {
         return;
     }
@@ -171,6 +178,25 @@ fn show_header(self: *App) void {
     if (button.clicked()) {
         self.back();
     }
+}
+
+fn show_sync_status(self: *App) void {
+    const status = self.syncer.status() orelse return;
+    var row = dvui.box(@src(), .{ .dir = .horizontal }, .{ .gravity_x = 1 });
+    defer row.deinit();
+    widgets.text(@src(), switch (status) {
+        .offline => "Offline",
+        .syncing => "Syncing...",
+        .synced => "Synced!",
+        .failed => "Sync failed!",
+    }, theme.small, .{ .color_text = widgets.faded(0.3) });
+    const which: theme.Icon = switch (status) {
+        .offline => return,
+        .syncing => .cloud_arrow_down,
+        .synced => .circle_check,
+        .failed => .circle_exclamation,
+    };
+    widgets.icon(@src(), which, 14, .{ .gravity_y = 0.5, .margin = .{ .x = 4 }, .color_text = widgets.faded(0.3) });
 }
 
 fn show_navigation(self: *App) void {
@@ -280,6 +306,7 @@ fn watch(self: *App) void {
             }
             return;
         };
+        self.syncer.note_change();
         self.changed.store(true, .release);
         dvui.refresh(self.window, @src(), null);
     }

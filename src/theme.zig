@@ -64,6 +64,21 @@ pub const Icon = struct {
         .tvg = @embedFile("assets/icons/chevron-right.tvg"),
         .aspect = 320.0 / 512.0,
     };
+    pub const circle_check: Icon = .{
+        .name = "Synced",
+        .tvg = @embedFile("assets/icons/circle-check.tvg"),
+        .aspect = 1,
+    };
+    pub const circle_exclamation: Icon = .{
+        .name = "Sync failed",
+        .tvg = @embedFile("assets/icons/circle-exclamation.tvg"),
+        .aspect = 1,
+    };
+    pub const cloud_arrow_down: Icon = .{
+        .name = "Syncing",
+        .tvg = @embedFile("assets/icons/cloud-arrow-down.tvg"),
+        .aspect = 640.0 / 512.0,
+    };
     pub const gear: Icon = .{
         .name = "Settings",
         .tvg = @embedFile("assets/icons/gear.tvg"),
