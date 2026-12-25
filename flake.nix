@@ -5,7 +5,7 @@
       flake = false;
     };
     flake-utils.url = "github:numtide/flake-utils";
-    nixpkgs.url = "nixpkgs/nixos-26.05";
+    nixpkgs.url = "nixpkgs/nixos-26.11";
     zig-flake = {
       url = "github:silversquirl/zig-flake";
       inputs.nixpkgs.follows = "nixpkgs";
