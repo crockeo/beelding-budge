@@ -3,106 +3,143 @@ const Form = @This();
 const std = @import("std");
 
 const dvui = @import("dvui");
+const Options = dvui.Options;
 const UUID = @import("beelding").UUID;
 
 const money = @import("money.zig");
 const Store = @import("Store.zig");
 const widgets = @import("widgets.zig");
 
-amount: [32]u8 = @splat(0),
+cents: i64 = 0,
+is_income: bool = false,
 description: [256]u8 = @splat(0),
 category_id: ?UUID = null,
-is_income: bool = false,
-wants_focus: bool = true,
 
-pub fn init(arena: std.mem.Allocator, value: Store.Edit) error{OutOfMemory}!Form {
+pub const Action = union(enum) {
+    save: Store.Edit,
+    delete,
+};
+
+pub fn init(value: Store.Edit) Form {
     var self: Form = .{
-        .category_id = value.category_id,
+        .cents = @intCast(@abs(value.cents)),
         .is_income = value.cents < 0,
-        .wants_focus = false,
+        .category_id = value.category_id,
     };
-    widgets.copy_text(&self.amount, try money.format(arena, @intCast(@abs(value.cents))));
     widgets.copy_text(&self.description, value.description);
     return self;
 }
 
 pub fn edit(self: *const Form) ?Store.Edit {
-    const cents = money.parse(std.mem.sliceTo(&self.amount, 0)) orelse return null;
     const description = std.mem.trim(u8, std.mem.sliceTo(&self.description, 0), " ");
-    if (cents == 0 or description.len == 0) {
+    if (description.len == 0) {
         return null;
     }
     return .{
         .description = description,
-        .cents = if (self.is_income) -cents else cents,
+        .cents = if (self.is_income) -self.cents else self.cents,
         .category_id = self.category_id,
     };
 }
 
-pub fn show(self: *Form, snapshot: *const Store.Snapshot, save_label: []const u8) ?Store.Edit {
+pub fn show(self: *Form, snapshot: *const Store.Snapshot, is_new: bool) ?Action {
     var column = dvui.box(@src(), .{}, .{ .expand = .horizontal });
     defer column.deinit();
 
     var enter_pressed = false;
     {
-        var row = dvui.box(@src(), .{ .dir = .horizontal }, .{ .expand = .horizontal });
-        defer row.deinit();
-
-        const kinds = [_][]const u8{ "Spending", "Income" };
-        var kind: usize = @intFromBool(self.is_income);
-        if (dvui.dropdown(@src(), &kinds, .{ .choice = &kind }, .{}, .{ .gravity_y = 0.5 })) {
-            self.is_income = kind == 1;
-        }
-
-        const amount = dvui.textEntry(@src(), .{
-            .text = .{ .buffer = &self.amount },
-            .placeholder = "$0.00",
-        }, .{ .expand = .horizontal });
-        defer amount.deinit();
-        if (self.wants_focus) {
-            dvui.focusWidget(amount.data().id, null, null);
-            self.wants_focus = false;
-        }
-        enter_pressed = amount.enter_pressed;
+        const field = widgets.Field.init(@src(), "Description");
+        defer field.deinit();
+        enter_pressed = self.show_description("", .{});
     }
+    widgets.gap(@src(), 16);
     {
-        const description = dvui.textEntry(@src(), .{
-            .text = .{ .buffer = &self.description },
-            .placeholder = "Description",
-        }, .{ .expand = .horizontal });
-        defer description.deinit();
-        enter_pressed = enter_pressed or description.enter_pressed;
+        const field = widgets.Field.init(@src(), "Amount");
+        defer field.deinit();
+        enter_pressed = self.show_amount(.{}) or enter_pressed;
     }
-    self.show_category(snapshot) catch dvui.labelNoFmt(@src(), "Out of memory", .{}, .{});
+    widgets.gap(@src(), 16);
+    {
+        const field = widgets.Field.init(@src(), "Category");
+        defer field.deinit();
+        widgets.category_select(@src(), snapshot, &self.category_id, .{});
+    }
+    widgets.gap(@src(), 16);
 
     const result = self.edit();
-    const clicked = dvui.button(@src(), save_label, .{ .grayed = result == null }, .{
-        .expand = .horizontal,
-        .style = .highlight,
-    });
-    return if (clicked or enter_pressed) result else null;
+    const buttons = show_buttons(is_new, result != null);
+    if (buttons.delete) {
+        return .delete;
+    }
+    if (buttons.save or enter_pressed) {
+        return .{ .save = result orelse return null };
+    }
+    return null;
 }
 
-fn show_category(self: *Form, snapshot: *const Store.Snapshot) error{OutOfMemory}!void {
+pub fn show_amount(self: *Form, opts: Options) bool {
+    var row = dvui.box(@src(), .{ .dir = .horizontal }, .{ .expand = .horizontal });
+    defer row.deinit();
+    {
+        var sign: dvui.ButtonWidget = undefined;
+        sign.init(@src(), .{ .draw_focus = widgets.shows_focus }, (Options{
+            .margin = .{},
+            .padding = .{},
+            .background = false,
+            .label = .{ .text = if (self.is_income) "Income" else "Spending" },
+        }).override(opts).override(.{ .expand = .vertical }));
+        defer sign.deinit();
+        sign.processEvents();
+        widgets.icon(@src(), if (self.is_income) .plus else .minus, 16, .{ .gravity_y = 0.5 });
+        sign.drawFocus();
+        if (sign.clicked()) {
+            self.is_income = !self.is_income;
+        }
+    }
+
     const arena = dvui.currentWindow().arena();
-    var names = std.ArrayList([]const u8).empty;
-    var ids = std.ArrayList(?UUID).empty;
-    try names.append(arena, "Primary");
-    try ids.append(arena, null);
-
-    var selected: usize = 0;
-    for (snapshot.categories) |category| {
-        if (category.value.deleted) {
-            continue;
+    var buffer: [64]u8 = undefined;
+    widgets.copy_text(&buffer, money.format(arena, self.cents) catch "");
+    const entry = widgets.text_entry(@src(), .{ .text = .{ .buffer = &buffer } }, opts);
+    defer entry.deinit();
+    if (entry.text_changed) {
+        for (entry.textGet()) |byte| {
+            if (byte == '-') {
+                self.is_income = !self.is_income;
+            }
         }
-        if (snapshot.is_in(self.category_id, category.id)) {
-            selected = ids.items.len;
-        }
-        try names.append(arena, category.value.name);
-        try ids.append(arena, category.id);
+        self.cents = money.parse_digits(entry.textGet());
+        entry.textSet(money.format(arena, self.cents) catch "", false);
     }
+    const selection = entry.textLayout.selection;
+    if (selection.empty()) {
+        selection.moveCursor(entry.len, false);
+    }
+    entry.draw();
+    return entry.enter_pressed;
+}
 
-    if (dvui.dropdown(@src(), names.items, .{ .choice = &selected }, .{}, .{ .expand = .horizontal })) {
-        self.category_id = ids.items[selected];
-    }
+pub fn show_description(self: *Form, placeholder: []const u8, opts: Options) bool {
+    const entry = widgets.text_entry(@src(), .{
+        .text = .{ .buffer = &self.description },
+        .placeholder = placeholder,
+    }, opts.override(.{ .color_text = widgets.faded(if (self.description[0] == 0) 0.77 else 1) }));
+    defer entry.deinit();
+    entry.draw();
+    return entry.enter_pressed;
+}
+
+pub fn show_buttons(is_new: bool, can_save: bool) struct { save: bool, delete: bool } {
+    var row = dvui.box(@src(), .{ .dir = .horizontal }, .{ .expand = .horizontal });
+    defer row.deinit();
+
+    const delete = !is_new and widgets.button(@src(), .{
+        .label = "Delete",
+        .is_destructive = true,
+    }, .{ .expand = .horizontal, .margin = .{ .w = 16 } });
+    const save = widgets.button(@src(), .{
+        .label = if (is_new) "Create" else "Save",
+        .is_enabled = can_save,
+    }, .{ .expand = .horizontal });
+    return .{ .save = save, .delete = delete };
 }

@@ -15,6 +15,18 @@ A local-first version of budge for computers: a native window over beelding's st
 - **Existing budge data:** not imported. That may come later.
 - **Left out:** currencies, Stripe, users, dashboards, and general recurrence rules and offsets.
 
+## Interface
+
+It copies the layout, colors and fonts of budge's web app: a 640px column, with the Home, Settings and month tabs at the bottom of every page.
+
+- **Back:** the web app relies on the browser, so pages have a faint "Back" at the top left. Escape and the mouse's back button also work.
+- **Sync status:** left out until there is sync. Its place is the top right.
+- **Settings:** shows where the data is stored. Budge's own settings (currency and logout) aren't ported.
+- **Transactions:** lists only Primary's, without recurring ones, as budge does. The rest are on their category's or recurring transaction's page. Transactions whose recurring transaction was deleted are listed here, so they stay reachable.
+- **Time of day:** read from the UUIDv7 id, when its local date matches the transaction's. Recurring ones show only the date.
+- **Fonts:** `src/assets/fonts` has Merriweather, and the Latin, Greek and Cyrillic parts of Noto Sans CJK. Each sans file is adjusted for one text size, because dvui rounds letter widths to whole pixels. The widths are those of the thinnest weight, which is what the browser uses. Other scripts show as missing characters.
+- **Icons:** Font Awesome Free 6.7.2, converted to dvui's TVG format. Licenses are next to the files.
+
 ## Budgeting rules
 
 - A transaction belongs to one category, or to none, which is shown as "Primary".
@@ -77,6 +89,7 @@ All done on 2026-12-24.
 6. **Transactions:** the list, with editing and deleting.
 7. **Categories:** the list, with adding, renaming and soft-deleting.
 8. **Recurring transactions screen:** the list, with adding, editing and deleting.
+9. **Restyle:** match budge's web app.
 
 ## Later
 

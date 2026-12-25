@@ -1,15 +1,14 @@
 const Transactions = @This();
 
-const App = @import("../App.zig");
-const TransactionList = @import("../TransactionList.zig");
-const widgets = @import("../widgets.zig");
+const dvui = @import("dvui");
 
-list: TransactionList = .{},
+const App = @import("../App.zig");
+const transaction_list = @import("../transaction_list.zig");
+
+scroll: dvui.ScrollInfo = .{},
 
 pub fn show(self: *Transactions, app: *App) void {
-    if (self.list.show_editor(app)) {
-        return;
-    }
-    _ = widgets.header(@src(), "Transactions", null);
-    self.list.show(app, .all);
+    var area = dvui.scrollArea(@src(), .{ .scroll_info = &self.scroll, .vertical_bar = .hide }, .{ .expand = .both });
+    defer area.deinit();
+    transaction_list.show(app, &self.scroll, .primary);
 }

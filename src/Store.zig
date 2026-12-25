@@ -70,6 +70,24 @@ pub const Snapshot = struct {
         return .primary;
     }
 
+    pub fn find_recurring(self: *const Snapshot, id: UUID) ?Record(models.Recurring) {
+        for (self.recurring) |recurring| {
+            if (recurring.id.eql(id)) {
+                return recurring;
+            }
+        }
+        return null;
+    }
+
+    pub fn find_transaction(self: *const Snapshot, id: UUID) ?Record(models.Transaction) {
+        for (self.transactions) |transaction| {
+            if (transaction.id.eql(id)) {
+                return transaction;
+            }
+        }
+        return null;
+    }
+
     pub fn is_in(self: *const Snapshot, category_id: ?UUID, selected: ?UUID) bool {
         return switch (self.envelope(category_id)) {
             .primary => selected == null,

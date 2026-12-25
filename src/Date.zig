@@ -10,17 +10,31 @@ year: u16,
 month: u4,
 day: u5,
 
-pub fn today(io: Io) error{LocalTimeFailed}!Date {
-    const seconds: std.c.time_t = @intCast(Io.Timestamp.now(io, .real).toSeconds());
-    var local: LocalTime = undefined;
-    if (localtime_r(&seconds, &local) == null) {
-        return error.LocalTimeFailed;
+pub const Time = struct {
+    date: Date,
+    hour: u5,
+    minute: u6,
+
+    pub fn at(seconds: i64) error{LocalTimeFailed}!Time {
+        const time: std.c.time_t = @intCast(seconds);
+        var local: LocalTime = undefined;
+        if (localtime_r(&time, &local) == null) {
+            return error.LocalTimeFailed;
+        }
+        return .{
+            .date = .{
+                .year = @intCast(local.year + 1900),
+                .month = @intCast(local.month + 1),
+                .day = @intCast(local.day),
+            },
+            .hour = @intCast(local.hour),
+            .minute = @intCast(local.minute),
+        };
     }
-    return .{
-        .year = @intCast(local.year + 1900),
-        .month = @intCast(local.month + 1),
-        .day = @intCast(local.day),
-    };
+};
+
+pub fn today(io: Io) error{LocalTimeFailed}!Date {
+    return (try Time.at(Io.Timestamp.now(io, .real).toSeconds())).date;
 }
 
 pub fn parse(string: []const u8) error{InvalidDate}!Date {

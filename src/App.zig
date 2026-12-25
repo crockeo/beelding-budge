@@ -7,13 +7,10 @@ const beelding = @import("beelding");
 const SqliteStorage = beelding.components.storage.SqliteStorage;
 const dvui = @import("dvui");
 
-const Categories = @import("screens/Categories.zig");
 const Date = @import("Date.zig");
-const Home = @import("screens/Home.zig");
-const Recurring = @import("screens/Recurring.zig");
 const Store = @import("Store.zig");
-const Transactions = @import("screens/Transactions.zig");
-const UUID = beelding.UUID;
+const theme = @import("theme.zig");
+const widgets = @import("widgets.zig");
 
 gpa: std.mem.Allocator,
 io: Io,
@@ -25,13 +22,33 @@ changed: std.atomic.Value(bool),
 arena: std.heap.ArenaAllocator,
 snapshot: Store.Snapshot,
 today: Date,
-screen: Screen,
-home: Home,
-transactions: Transactions,
-recurring: Recurring,
-categories: Categories,
+path: []const u8,
+history: std.ArrayList(Entry),
+next_entry_id: usize,
+navigation: ?Navigation,
 
-const Screen = enum { home, transactions, recurring, categories };
+pub const Page = union(enum) {
+    home: @import("screens/Home.zig"),
+    settings: @import("screens/Settings.zig"),
+    budget: @import("screens/Budget.zig"),
+    categories: @import("screens/Categories.zig"),
+    category: @import("screens/Category.zig"),
+    recurring_transactions: @import("screens/RecurringTransactions.zig"),
+    recurring_transaction: @import("screens/RecurringTransaction.zig"),
+    transactions: @import("screens/Transactions.zig"),
+    transaction: @import("screens/Transaction.zig"),
+};
+
+const Entry = struct {
+    id: usize,
+    page: Page,
+};
+
+const Navigation = union(enum) {
+    open: Page,
+    open_tab: Page,
+    back,
+};
 
 pub fn init(process: std.process.Init, window: *dvui.Window) !*App {
     const self = try process.gpa.create(App);
@@ -51,16 +68,18 @@ pub fn init(process: std.process.Init, window: *dvui.Window) !*App {
         .arena = .init(process.gpa),
         .snapshot = .{},
         .today = try Date.today(process.io),
-        .screen = .home,
-        .home = .{},
-        .transactions = .{},
-        .recurring = .{},
-        .categories = .{},
+        .path = path,
+        .history = .empty,
+        .next_entry_id = 0,
+        .navigation = null,
     };
     errdefer self.sqlite.deinit();
     errdefer self.arena.deinit();
+    errdefer self.history.deinit(self.gpa);
     self.store = .{ .storage = &self.sqlite.interface };
 
+    window.themeSet(theme.theme);
+    try self.push(.{ .home = .{} });
     try self.reload();
     self.watcher = try process.io.concurrent(watch, .{self});
     return self;
@@ -68,6 +87,7 @@ pub fn init(process: std.process.Init, window: *dvui.Window) !*App {
 
 pub fn deinit(self: *App) void {
     self.watcher.cancel(self.io);
+    self.history.deinit(self.gpa);
     self.arena.deinit();
     self.sqlite.deinit();
     self.gpa.destroy(self);
@@ -76,25 +96,50 @@ pub fn deinit(self: *App) void {
 pub fn show(self: *App) !void {
     try self.reload_if_stale();
 
-    var page = dvui.box(@src(), .{}, .{ .expand = .both, .background = true, .style = .window });
-    defer page.deinit();
+    update_focus_ring();
 
-    const timer_id = page.data().id;
-    if (dvui.timerDoneOrNone(timer_id)) {
-        dvui.timer(timer_id, 60 * std.time.us_per_s);
+    {
+        var window = dvui.box(@src(), .{}, .{ .expand = .both, .background = true, .style = .window });
+        defer window.deinit();
+
+        const timer_id = window.data().id;
+        if (dvui.timerDoneOrNone(timer_id)) {
+            dvui.timer(timer_id, 60 * std.time.us_per_s);
+        }
+
+        const width = dvui.windowRect().w;
+        const left = @max(0, @floor((width - 640) / 2)) + 16;
+        const right = @max(16, width - left - 608);
+        var column = dvui.box(@src(), .{}, .{ .expand = .both, .padding = .{ .x = left, .y = 16, .w = right, .h = 16 } });
+        defer column.deinit();
+
+        self.show_header();
+        const entry = &self.history.items[self.history.items.len - 1];
+        {
+            var content = dvui.box(@src(), .{}, .{
+                .id_extra = entry.id,
+                .expand = .both,
+                .margin = .{ .y = 16, .h = 16 },
+                .max_size_content = .height(0),
+            });
+            defer content.deinit();
+            switch (entry.page) {
+                inline else => |*page| page.show(self),
+            }
+        }
+        self.show_navigation();
     }
 
-    self.show_navigation();
-    switch (self.screen) {
-        inline else => |screen| @field(self, @tagName(screen)).show(self),
-    }
+    self.handle_back_events();
+    try self.navigate();
 }
 
-pub fn category_name(self: *const App, id: ?UUID) []const u8 {
-    return switch (self.snapshot.envelope(id)) {
-        .category => |category| category.value.name,
-        else => "Primary",
-    };
+pub fn open(self: *App, page: Page) void {
+    self.navigation = .{ .open = page };
+}
+
+pub fn back(self: *App) void {
+    self.navigation = .back;
 }
 
 pub fn succeeded(_: *App, result: Store.Error!void) bool {
@@ -110,33 +155,96 @@ pub fn succeeded(_: *App, result: Store.Error!void) bool {
     return true;
 }
 
+fn show_header(self: *App) void {
+    var row = dvui.box(@src(), .{ .dir = .horizontal }, .{ .expand = .horizontal, .min_size_content = .height(20) });
+    defer row.deinit();
+    if (self.history.items.len == 1) {
+        return;
+    }
+
+    var button: dvui.ButtonWidget = undefined;
+    button.init(@src(), .{ .draw_focus = widgets.shows_focus }, .{ .margin = .{}, .padding = .{}, .background = false });
+    defer button.deinit();
+    button.processEvents();
+    widgets.text(@src(), "Back", theme.small, .{ .color_text = widgets.faded(if (button.hover) 0.5 else 0.3) });
+    button.drawFocus();
+    if (button.clicked()) {
+        self.back();
+    }
+}
+
 fn show_navigation(self: *App) void {
+    widgets.divider(@src(), .{ .margin = .{ .h = 16 } });
     var row = dvui.box(@src(), .{ .dir = .horizontal, .equal_space = true }, .{ .expand = .horizontal });
     defer row.deinit();
 
-    inline for (.{
-        .{ Screen.home, "Home" },
-        .{ Screen.transactions, "Transactions" },
-        .{ Screen.recurring, "Recurring" },
-        .{ Screen.categories, "Categories" },
-    }, 0..) |item, i| {
-        const screen, const label = item;
-        if (dvui.button(@src(), label, .{}, .{
-            .id_extra = i,
-            .expand = .horizontal,
-            .style = if (self.screen == screen) .highlight else .control,
-        })) {
-            self.open(screen);
+    if (widgets.nav_button(@src(), .house, "Home")) {
+        self.navigation = .{ .open_tab = .{ .home = .{} } };
+    }
+    if (widgets.nav_button(@src(), .gear, "Settings")) {
+        self.navigation = .{ .open_tab = .{ .settings = .{} } };
+    }
+    const month = std.fmt.allocPrint(dvui.currentWindow().arena(), "{s} {d}", .{
+        self.today.month_of().name()[0..3],
+        self.today.year,
+    }) catch "Budget";
+    if (widgets.nav_button(@src(), .money_bill, month)) {
+        self.navigation = .{ .open_tab = .{ .budget = .{} } };
+    }
+}
+
+fn update_focus_ring() void {
+    for (dvui.events()) |*event| {
+        switch (event.evt) {
+            .key => |key| if (key.code == .tab) {
+                widgets.shows_focus = true;
+            },
+            .mouse => |mouse| if (mouse.action == .press) {
+                widgets.shows_focus = false;
+            },
+            else => {},
         }
     }
 }
 
-fn open(self: *App, screen: Screen) void {
-    self.screen = screen;
-    switch (screen) {
-        .home => self.home.form.wants_focus = true,
-        inline else => |other| @field(self, @tagName(other)) = .{},
+fn handle_back_events(self: *App) void {
+    for (dvui.events()) |*event| {
+        if (event.handled) {
+            continue;
+        }
+        const is_back = switch (event.evt) {
+            .key => |key| key.code == .escape and key.action == .down,
+            .mouse => |mouse| mouse.button == .four and mouse.action == .press,
+            else => false,
+        };
+        if (is_back) {
+            self.back();
+        }
     }
+}
+
+fn navigate(self: *App) error{OutOfMemory}!void {
+    const navigation = self.navigation orelse return;
+    self.navigation = null;
+    switch (navigation) {
+        .open => |page| try self.push(page),
+        .open_tab => |page| {
+            self.history.shrinkRetainingCapacity(1);
+            if (page != .home) {
+                try self.push(page);
+            }
+        },
+        .back => if (self.history.items.len > 1) {
+            _ = self.history.pop();
+        },
+    }
+    dvui.focusWidget(null, null, null);
+    dvui.refresh(null, @src(), null);
+}
+
+fn push(self: *App, page: Page) error{OutOfMemory}!void {
+    try self.history.append(self.gpa, .{ .id = self.next_entry_id, .page = page });
+    self.next_entry_id += 1;
 }
 
 fn reload_if_stale(self: *App) !void {

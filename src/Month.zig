@@ -52,13 +52,6 @@ pub fn name(self: Month) []const u8 {
     };
 }
 
-pub fn previous(self: Month) Month {
-    if (self.month == 1) {
-        return .{ .year = self.year - 1, .month = 12 };
-    }
-    return .{ .year = self.year, .month = self.month - 1 };
-}
-
 pub fn next(self: Month) Month {
     if (self.month == 12) {
         return .{ .year = self.year + 1, .month = 1 };

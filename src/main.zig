@@ -4,7 +4,7 @@ const App = @import("App.zig");
 
 pub const dvui_app: dvui.App = .{
     .config = .{ .options = .{
-        .size = .{ .w = 480, .h = 720 },
+        .size = .{ .w = 760, .h = 960 },
         .min_size = .{ .w = 360, .h = 480 },
         .title = "Budge",
         .app = "budge",
