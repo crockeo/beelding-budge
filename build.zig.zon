@@ -1,0 +1,18 @@
+.{
+    .name = .budge,
+    .version = "0.0.0",
+    .fingerprint = 0x218b88d56c606b57,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .beelding = .{ .path = "../beelding" },
+        .dvui = .{
+            .url = "git+https://github.com/david-vanderson/dvui?ref=main#04aa7746b356401585a8d82a1026309344adc7cd",
+            .hash = "dvui-0.6.0-dev-AQFJmZ95BAHedGdkgxYisUBqZAdXCMjxn_l6CeNFPnfM",
+        },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+    },
+}
