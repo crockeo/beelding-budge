@@ -36,7 +36,7 @@ Every block's `contents` is JSON.
 
 - `date` and `amortized_until` are local calendar dates, `YYYY-MM-DD`. `start_month` is `YYYY-MM`.
 - UUIDv7 ids keep manually entered transactions from the same day in creation order.
-- Index: transactions by date. Balances need every transaction, so categories and recurring transactions can be filtered in memory until that proves slow.
+- One index per kind: transactions by date, recurring transactions by description, and categories by name. The text ones ignore case.
 
 ### Deleting
 
@@ -51,7 +51,7 @@ On launch, when the local date changes, and after recurring transactions or cate
 
 - **The id is derived** from the recurring id and the month, so two devices create the same block.
 - **Any existing block is skipped**, including a deleted one, so a deleted occurrence stays deleted.
-- **`modified_at` is a fixed, old time**, so a device that catches up late can't overwrite an edit.
+- **`modified_at` is 200 years before the recurring transaction's own**, so a device that catches up late can't overwrite an edit. If two devices generate from different versions, the newer one wins.
 - **Deleted categories are skipped.** If one is restored, the missing months are filled in.
 - **Editing** a recurring transaction also updates its latest existing transaction, as budge does.
 
