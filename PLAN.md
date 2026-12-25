@@ -12,7 +12,9 @@ A local-first version of budge for computers: a native window over beelding's st
 - **Dev shell:** beelding's, plus `LD_LIBRARY_PATH` on Linux, because SDL loads its Wayland and OpenGL libraries at runtime.
 - **Known download problem:** on 2026-12-24, GitLab served SDL's `libdecor-0.2.5.tar.gz` as bzip2, which Zig can't unpack (`ReadFailed`). If a new machine hits this, extract it with `tar xf` and run `zig fetch <extracted folder>`. Zig still checks the pinned hash.
 - **Sync:** not in the first version, but the data is designed so that adding it needs no migration.
-- **Existing budge data:** not imported. That may come later.
+- **Existing budge data:** copied over with `budge-import`, as often as needed.
+- **Switching over:** both apps run side by side, entering transactions only in budge, until this one has proven it doesn't lose data and there's a web or mobile version.
+- **Devices:** all on Tailscale, which covers encryption and syncing away from home. Trusted devices are set in Nix.
 - **Left out:** currencies, Stripe, users, dashboards, and general recurrence rules and offsets.
 
 ## Interface
@@ -69,6 +71,20 @@ On launch, when the local date changes, and after recurring transactions or cate
 - **Deleted categories are skipped.** If one is restored, the missing months are filled in.
 - **Editing** a recurring transaction also updates its latest existing transaction, as budge does.
 
+### Importing from budge
+
+1. In budge, run `python -m scripts.export_user --remote --email <email> --output <file>`. It only reads.
+2. Run `budge-import <file>`, then reopen the app if it was open.
+3. Run `budge-import --check <file>` at any time to compare without changing anything. Checking an old export shows whether anything was lost since.
+
+- **Ids and modified times** are kept, so importing again only brings over what changed in budge. An edit made here since then stays, and is reported.
+- **Recurring transactions' ids** are translated to the derived ones. If a month has several, the one with the lowest id gets the derived id and the others keep theirs.
+- **Months missing in budge** before the rule's next date are marked deleted, so they aren't created again. Later ones are left for this app to create, because budge can be behind. Importing again replaces those with budge's.
+- **Dates** of recurring transactions are read in UTC, as budge writes them. All others use the computer's time zone, so import and check in the same one.
+- **Amounts** are the ones in the home currency. The originals aren't imported.
+- **Nothing is imported** if a rule isn't monthly on the 1st, or if currencies are mixed.
+- **Available today** is up to about 3% of a month's recurring amounts ahead in budge, early in the month. West of UTC it starts spreading them on the last day of the month before.
+
 ### Staying ready for sync
 
 - Date every edit after the version it replaces, as `save` does in the context file.
@@ -79,7 +95,7 @@ On launch, when the local date changes, and after recurring transactions or cate
 
 ## Steps
 
-All done on 2026-12-24.
+1 to 9 were done on 2026-12-24, and 10 on 2026-12-25.
 
 1. **Scaffold:** Nix files, build files, and an empty window.
 2. **Budgeting math:** dates, spreading, available today and remaining this month. No storage or interface.
@@ -90,9 +106,11 @@ All done on 2026-12-24.
 7. **Categories:** the list, with adding, renaming and soft-deleting.
 8. **Recurring transactions screen:** the list, with adding, editing and deleting.
 9. **Restyle:** match budge's web app.
+10. **Import:** `budge-import`, and the export script in budge.
+11. **Daily use:** a Nix package with a launcher entry, then backing up and restoring. Restoring must replace beelding's storage id.
+12. **Sync:** a `Node` in the app over Tailscale, with keys from Nix and the sync status at the top right.
 
 ## Later
 
-- Sync. See "Adding sync later" in the context file, and beelding notes 05 (keys) and 06 (encryption) first.
+- A web or mobile version.
 - Restoring deleted categories.
-- Importing data from budge.

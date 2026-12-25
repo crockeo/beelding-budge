@@ -42,6 +42,16 @@ pub const indexes = [_]Storage.Index{
 
 storage: *Storage,
 
+pub fn default_path(arena: std.mem.Allocator, environ_map: *const std.process.Environ.Map) ![]const u8 {
+    if (environ_map.get("XDG_DATA_HOME")) |data_home| {
+        if (std.fs.path.isAbsolute(data_home)) {
+            return try std.fs.path.join(arena, &.{ data_home, "budge", "budge.db" });
+        }
+    }
+    const home = environ_map.get("HOME") orelse return error.HomeNotFound;
+    return try std.fs.path.join(arena, &.{ home, ".local", "share", "budge", "budge.db" });
+}
+
 pub fn Record(comptime T: type) type {
     return struct {
         id: UUID,
@@ -271,7 +281,7 @@ fn latest_occurrence(
     return latest;
 }
 
-fn occurrence_id(recurring_id: UUID, month: Month) UUID {
+pub fn occurrence_id(recurring_id: UUID, month: Month) UUID {
     var hash = std.crypto.hash.sha2.Sha256.init(.{});
     hash.update("budge:recurring");
     hash.update(&recurring_id.as_bytes());
@@ -313,25 +323,26 @@ fn find(comptime T: type, arena: std.mem.Allocator, io: Io, tx: *Storage.Transac
 }
 
 fn put(arena: std.mem.Allocator, io: Io, tx: *Storage.Transaction, id: UUID, value: anytype) Error!void {
-    const T = switch (@typeInfo(@TypeOf(value))) {
-        .optional => |optional| optional.child,
-        else => @TypeOf(value),
-    };
-    const contents = if (@as(?T, value)) |v| try std.json.Stringify.valueAlloc(arena, v, .{}) else null;
-
     var modified_at = Io.Timestamp.now(io, .real);
     const existing = try tx.get(arena, io, &.{id});
     if (existing.len > 0) {
         modified_at.nanoseconds = @max(modified_at.nanoseconds, existing[0].block.modified_at.nanoseconds + 1);
     }
+    try tx.set(io, &.{try to_block(arena, id, modified_at, value)});
+}
 
-    try tx.set(io, &.{.{
+pub fn to_block(arena: std.mem.Allocator, id: UUID, modified_at: Io.Timestamp, value: anytype) Error!Storage.Block {
+    const T = switch (@typeInfo(@TypeOf(value))) {
+        .optional => |optional| optional.child,
+        else => @TypeOf(value),
+    };
+    return .{
         .id = id,
         .modified_at = modified_at,
         .kind = kind_of(T),
         .version = VERSION,
-        .contents = contents,
-    }});
+        .contents = if (@as(?T, value)) |v| try std.json.Stringify.valueAlloc(arena, v, .{}) else null,
+    };
 }
 
 fn list(

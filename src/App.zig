@@ -54,7 +54,7 @@ pub fn init(process: std.process.Init, window: *dvui.Window) !*App {
     const self = try process.gpa.create(App);
     errdefer process.gpa.destroy(self);
 
-    const path = try database_path(process.arena.allocator(), process.environ_map);
+    const path = try Store.default_path(process.arena.allocator(), process.environ_map);
     try Io.Dir.cwd().createDirPath(process.io, std.fs.path.dirname(path).?);
 
     self.* = .{
@@ -283,14 +283,4 @@ fn watch(self: *App) void {
         self.changed.store(true, .release);
         dvui.refresh(self.window, @src(), null);
     }
-}
-
-fn database_path(arena: std.mem.Allocator, environ_map: *const std.process.Environ.Map) ![]const u8 {
-    if (environ_map.get("XDG_DATA_HOME")) |data_home| {
-        if (std.fs.path.isAbsolute(data_home)) {
-            return try std.fs.path.join(arena, &.{ data_home, "budge", "budge.db" });
-        }
-    }
-    const home = environ_map.get("HOME") orelse return error.HomeNotFound;
-    return try std.fs.path.join(arena, &.{ home, ".local", "share", "budge", "budge.db" });
 }
