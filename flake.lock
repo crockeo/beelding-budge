@@ -1,5 +1,21 @@
 {
   "nodes": {
+    "beelding": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798157552,
+        "narHash": "sha256-NNVWav11xa4kNPI2Mbsq4YfhoDxHFId3QPYelPbuKoY=",
+        "owner": "crockeo",
+        "repo": "beelding",
+        "rev": "511e1f9ced0c9c35baa54b5e5bab43009a2caf4a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "crockeo",
+        "repo": "beelding",
+        "type": "github"
+      }
+    },
     "flake-utils": {
       "inputs": {
         "systems": "systems"
@@ -34,6 +50,7 @@
     },
     "root": {
       "inputs": {
+        "beelding": "beelding",
         "flake-utils": "flake-utils",
         "nixpkgs": "nixpkgs",
         "zig-flake": "zig-flake",

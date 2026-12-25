@@ -1,5 +1,9 @@
 {
   inputs = {
+    beelding = {
+      url = "github:crockeo/beelding";
+      flake = false;
+    };
     flake-utils.url = "github:numtide/flake-utils";
     nixpkgs.url = "nixpkgs/nixos-26.05";
     zig-flake = {
@@ -15,11 +19,16 @@
     };
   };
 
-  outputs = { self, flake-utils, nixpkgs, zig-flake, zls }:
+  outputs = { self, beelding, flake-utils, nixpkgs, zig-flake, zls }:
     flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
         zig = zig-flake.packages.${system}.zig_0_17_1;
+        runtimeLibraries = pkgs.lib.optionals pkgs.stdenv.isLinux [
+          pkgs.libGL
+          pkgs.libxkbcommon
+          pkgs.wayland
+        ];
       in
         {
           devShells.default = pkgs.mkShell {
@@ -31,11 +40,11 @@
               zig
               zls.packages.${system}.zls
             ];
-            LD_LIBRARY_PATH = pkgs.lib.optionalString pkgs.stdenv.isLinux (pkgs.lib.makeLibraryPath [
-              pkgs.libGL
-              pkgs.libxkbcommon
-              pkgs.wayland
-            ]);
+            LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath runtimeLibraries;
+          };
+
+          packages = pkgs.lib.optionalAttrs pkgs.stdenv.isLinux {
+            default = pkgs.callPackage ./package.nix { inherit beelding runtimeLibraries zig; };
           };
         });
 }

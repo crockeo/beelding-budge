@@ -10,7 +10,9 @@ A local-first version of budge for computers: a native window over beelding's st
 - **Toolchain:** Zig 0.17.1, with the Nix setup copied from beelding.
 - **dvui version:** a pinned commit from its main branch. The latest release, v0.5.0, targets Zig 0.16.
 - **Dev shell:** beelding's, plus `LD_LIBRARY_PATH` on Linux, because SDL loads its Wayland and OpenGL libraries at runtime.
-- **Known download problem:** on 2026-12-24, GitLab served SDL's `libdecor-0.2.5.tar.gz` as bzip2, which Zig can't unpack (`ReadFailed`). If a new machine hits this, extract it with `tar xf` and run `zig fetch <extracted folder>`. Zig still checks the pinned hash.
+- **Package:** `nix build` makes the app, `budge-import` and a launcher entry, for Linux only. It uses the same bundled libraries as the dev build.
+- **Updating the package:** it uses the beelding commit pinned in `flake.lock`, while the dev build uses `../beelding`. After pushing beelding, run `nix flake update beelding`. After changing dependencies in `build.zig.zon`, set `outputHash` in `package.nix` to `lib.fakeHash`, build, and copy in the hash from the error.
+- **Known download problem:** on 2026-12-24, GitLab served SDL's `libdecor-0.2.5.tar.gz` as bzip2, which Zig can't unpack (`ReadFailed`). If a new machine hits this, extract it with `tar xf` and run `zig fetch <extracted folder>`. Zig still checks the pinned hash. The package avoids this by using nixpkgs' copy.
 - **Sync:** not in the first version, but the data is designed so that adding it needs no migration.
 - **Existing budge data:** copied over with `budge-import`, as often as needed.
 - **Switching over:** both apps run side by side, entering transactions only in budge, until this one has proven it doesn't lose data and there's a web or mobile version.
@@ -95,7 +97,7 @@ On launch, when the local date changes, and after recurring transactions or cate
 
 ## Steps
 
-1 to 9 were done on 2026-12-24, and 10 on 2026-12-25.
+1 to 9 were done on 2026-12-24, and 10 and 11 on 2026-12-25.
 
 1. **Scaffold:** Nix files, build files, and an empty window.
 2. **Budgeting math:** dates, spreading, available today and remaining this month. No storage or interface.
@@ -107,8 +109,9 @@ On launch, when the local date changes, and after recurring transactions or cate
 8. **Recurring transactions screen:** the list, with adding, editing and deleting.
 9. **Restyle:** match budge's web app.
 10. **Import:** `budge-import`, and the export script in budge.
-11. **Daily use:** a Nix package with a launcher entry, then backing up and restoring. Restoring must replace beelding's storage id.
-12. **Sync:** a `Node` in the app over Tailscale, with keys from Nix and the sync status at the top right.
+11. **Package:** a Nix package with a launcher entry.
+12. **Backups:** backing up and restoring. Restoring must replace beelding's storage id.
+13. **Sync:** a `Node` in the app over Tailscale, with keys from Nix and the sync status at the top right.
 
 ## Later
 
