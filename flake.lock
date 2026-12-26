@@ -3,11 +3,11 @@
     "beelding": {
       "flake": false,
       "locked": {
-        "lastModified": 1798157552,
-        "narHash": "sha256-NNVWav11xa4kNPI2Mbsq4YfhoDxHFId3QPYelPbuKoY=",
+        "lastModified": 1798318907,
+        "narHash": "sha256-2HT0hd6NAE9ql+e6Ovvf4Z/UDXAkE+sQkyvPWvq623g=",
         "owner": "crockeo",
         "repo": "beelding",
-        "rev": "511e1f9ced0c9c35baa54b5e5bab43009a2caf4a",
+        "rev": "f9b8cd8055d1c48926d729a8c97870273e008bdc",
         "type": "github"
       },
       "original": {

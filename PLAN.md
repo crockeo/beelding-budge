@@ -109,6 +109,7 @@ xdg.configFile."budge/sync.json".text = builtins.toJSON {
 ```
 
 - **Keys** are generated on first launch as `device_key`, next to the database. Settings has a button to copy the public key. Don't copy `device_key` or the database to another device, because each needs its own.
+- **Existing keys** can be used by setting `private_key_path` in `sync.json` to the absolute path of an unencrypted Ed25519 key in the OpenSSH format, such as one from `ssh-keygen -t ed25519`. Budge never generates a key there: if it's missing or can't be read, syncing doesn't start and Settings shows why.
 - **Addresses** are the devices' Tailscale IPv4 addresses. Any other address is refused, and so is a device that announces itself from an address other than its own, because beelding doesn't encrypt.
 - **Ports:** UDP 45171 for finding devices, or the optional `port`, which must be the same everywhere. TCP uses a random port, so the firewall must trust the Tailscale interface.
 - **Conflicts:** the latest edit of a record wins.

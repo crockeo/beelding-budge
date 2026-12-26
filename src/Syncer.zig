@@ -48,6 +48,7 @@ pub const Device = struct {
 };
 
 const Config = struct {
+    private_key_path: ?[]const u8 = null,
     port: u16 = 45171,
     devices: []const struct {
         name: []const u8,
@@ -133,11 +134,12 @@ pub fn note_change(self: *Syncer) void {
 fn start(self: *Syncer, gpa: std.mem.Allocator, storage: *Storage, data_directory: []const u8) !void {
     const arena = self.arena.allocator();
 
-    const key_path = try std.fs.path.join(arena, &.{ data_directory, "device_key" });
-    var profile = try Profile.load_or_generate(self.io, key_path, &.{});
+    const maybe_config = try self.load_config();
+    const private_key_path = if (maybe_config) |config| config.private_key_path else null;
+    var profile = try self.load_profile(private_key_path, data_directory);
     self.public_key = try format_public_key(arena, profile.key_pair.public_key);
 
-    const config = try self.load_config() orelse return;
+    const config = maybe_config orelse return;
     var devices = std.ArrayList(Device).empty;
     var addresses = std.ArrayList(Io.net.IpAddress).empty;
     var trusted_public_keys = std.ArrayList(Ed25519.PublicKey).empty;
@@ -192,6 +194,18 @@ fn load_config(self: *Syncer) !?Config {
         self.problem = try std.fmt.allocPrint(arena, "Couldn't read {s}: {t}", .{ self.config_path, err });
         return err;
     };
+}
+
+fn load_profile(self: *Syncer, private_key_path: ?[]const u8, data_directory: []const u8) !Profile {
+    const arena = self.arena.allocator();
+    if (private_key_path) |path| {
+        return Profile.load(self.io, path, &.{}) catch |err| {
+            self.problem = try std.fmt.allocPrint(arena, "Couldn't load the key at {s}: {t}", .{ path, err });
+            return err;
+        };
+    }
+    const path = try std.fs.path.join(arena, &.{ data_directory, "device_key" });
+    return try Profile.load_or_generate(self.io, path, &.{});
 }
 
 fn definition(s: *Sync) Sync.Definition {
