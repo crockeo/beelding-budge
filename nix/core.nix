@@ -2,24 +2,22 @@
   lib,
   stdenv,
   beelding,
-  copyDesktopItems,
-  libdecor,
-  makeDesktopItem,
+  dependenciesHash,
+  extraDependencies ? [ ],
   pkg-config,
-  runtimeLibraries,
   sqlite,
   zig,
 }:
 
 let
-  pname = "budge";
+  pname = "budge-core";
   version = "0.0.0";
   src = lib.fileset.toSource {
-    root = ./.;
+    root = ../.;
     fileset = lib.fileset.unions [
-      ./build.zig
-      ./build.zig.zon
-      ./src
+      ../build.zig
+      ../build.zig.zon
+      ../src
     ];
   };
   copyBeelding = ''
@@ -27,7 +25,7 @@ let
   '';
   dependencies = stdenv.mkDerivation {
     inherit src version;
-    pname = "${pname}-zig-deps";
+    pname = "budge-zig-deps";
 
     nativeBuildInputs = [ zig ];
     dontUseZigBuild = true;
@@ -38,14 +36,14 @@ let
     postUnpack = copyBeelding;
     buildPhase = ''
       export ZIG_GLOBAL_CACHE_DIR=$TMPDIR/zig-cache
-      zig fetch ${libdecor.src}
+      ${lib.concatMapStringsSep "\n" (dependency: "zig fetch ${dependency}") extraDependencies}
       zig build --list-steps
     '';
     installPhase = ''
       mv zig-pkg $out
     '';
 
-    outputHash = "sha256-DYkUAeE2S7PI1StfuQwXpKmHUPJi6NLV0AVJOIKK3Nw=";
+    outputHash = dependenciesHash;
     outputHashMode = "recursive";
   };
 in
@@ -55,7 +53,6 @@ stdenv.mkDerivation {
   zigReleaseMode = "safe";
 
   nativeBuildInputs = [
-    copyDesktopItems
     pkg-config
     zig
   ];
@@ -66,28 +63,9 @@ stdenv.mkDerivation {
   preBuild = ''
     ln --symbolic ${dependencies} zig-pkg
   '';
-  postInstall = ''
-    install -D --mode=644 src/assets/icons/budge.svg $out/share/icons/hicolor/scalable/apps/net.crockeo.budge.svg
-  '';
-  postFixup = ''
-    patchelf --set-interpreter ${stdenv.cc.bintools.dynamicLinker} $out/bin/budge $out/bin/budge-import
-    patchelf --add-rpath ${lib.makeLibraryPath runtimeLibraries} $out/bin/budge
-  '';
-
-  desktopItems = [
-    (makeDesktopItem {
-      name = "net.crockeo.budge";
-      desktopName = "Budge";
-      comment = "Budget by category";
-      exec = "budge";
-      icon = "net.crockeo.budge";
-      categories = [ "Office" "Finance" ];
-    })
-  ];
 
   meta = {
     description = "Budget by category";
     mainProgram = "budge";
-    platforms = lib.platforms.linux;
   };
 }

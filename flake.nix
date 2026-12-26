@@ -43,8 +43,11 @@
             LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath runtimeLibraries;
           };
 
-          packages = pkgs.lib.optionalAttrs pkgs.stdenv.isLinux {
-            default = pkgs.callPackage ./package.nix { inherit beelding runtimeLibraries zig; };
+          packages = {
+            default =
+              if pkgs.stdenv.hostPlatform.isDarwin
+              then pkgs.callPackage ./nix/darwin.nix { inherit beelding zig; }
+              else pkgs.callPackage ./nix/linux.nix { inherit beelding runtimeLibraries zig; };
           };
         });
 }
