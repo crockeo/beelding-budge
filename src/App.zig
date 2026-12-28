@@ -84,7 +84,7 @@ pub fn init(process: std.process.Init, window: *dvui.Window) !*App {
     window.themeSet(theme.theme);
     try self.push(.{ .home = .{} });
     try self.reload();
-    try self.syncer.init(process, window, self.store.storage, std.fs.path.dirname(path).?);
+    try self.syncer.init(process, window, self.store.storage);
     errdefer self.syncer.deinit();
     self.watcher = try process.io.concurrent(watch, .{self});
     return self;

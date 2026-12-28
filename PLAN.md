@@ -13,10 +13,10 @@ A local-first version of budge for computers: a native window over beelding's st
 - **Package:** `nix build` makes the app, `budge-import` and a launcher entry, for Linux only. It uses the same bundled libraries as the dev build.
 - **Updating the package:** it uses the beelding commit pinned in `flake.lock`, while the dev build uses `../beelding`. After pushing beelding, run `nix flake update beelding`. After changing dependencies in `build.zig.zon`, set `outputHash` in `package.nix` to `lib.fakeHash`, build, and copy in the hash from the error.
 - **Known download problem:** on 2026-12-24, GitLab served SDL's `libdecor-0.2.5.tar.gz` as bzip2, which Zig can't unpack (`ReadFailed`). If a new machine hits this, extract it with `tar xf` and run `zig fetch <extracted folder>`. Zig still checks the pinned hash. The package avoids this by using nixpkgs' copy.
-- **Sync:** through beelding, directly between devices over Tailscale.
+- **Sync:** through the beelding daemon on the same computer, over its Unix socket. The daemon syncs with other devices.
 - **Existing budge data:** copied over with `budge-import`, as often as needed.
 - **Switching over:** both apps run side by side, entering transactions only in budge, until this one has proven it doesn't lose data and there's a web or mobile version.
-- **Devices:** all on Tailscale, which covers encryption and syncing away from home. Trusted devices are set in Nix.
+- **Devices:** all on Tailscale, which covers encryption and syncing away from home. Trusted devices are set in Nix, on the daemon.
 - **Backups:** left to beelding. A safe restore must replace the storage id, and is needed before switching over.
 - **Left out:** currencies, Stripe, users, dashboards, and general recurrence rules and offsets.
 
@@ -25,8 +25,8 @@ A local-first version of budge for computers: a native window over beelding's st
 It copies the layout, colors and fonts of budge's web app: a 640px column, with the Home, Settings and month tabs at the bottom of every page.
 
 - **Back:** the web app relies on the browser, so pages have a faint "Back" at the top left. Escape and the mouse's back button also work.
-- **Sync status:** at the top right, and hidden if no other devices are set up. "Synced!" means every connected device has the latest changes, and "Offline" means none are connected.
-- **Settings:** shows where the data is stored, this computer's key, and the other devices. Budge's own settings (currency and logout) aren't ported.
+- **Sync status:** at the top right, and hidden if sync isn't set up. "Synced!" means this computer's daemon has the latest changes, not that other devices do. "Offline" means the daemon isn't running.
+- **Settings:** shows where the data is stored, the daemon's socket, and any problem with syncing. Budge's own settings (currency and logout) aren't ported.
 - **Transactions:** lists only Primary's, without recurring ones, as budge does. The rest are on their category's or recurring transaction's page. Transactions whose recurring transaction was deleted are listed here, so they stay reachable.
 - **Time of day:** read from the UUIDv7 id, when its local date matches the transaction's. Recurring ones show only the date.
 - **Fonts:** `src/assets/fonts` has Merriweather, and the Latin, Greek and Cyrillic parts of Noto Sans CJK. Each sans file is adjusted for one text size, because dvui rounds letter widths to whole pixels. The widths are those of the thinnest weight, which is what the browser uses. Other scripts show as missing characters.
@@ -97,23 +97,33 @@ On launch, when the local date changes, and after recurring transactions or cate
 
 ## Sync
 
-`src/Syncer.zig` runs a beelding `Node` next to the storage. It reads `$XDG_CONFIG_HOME/budge/sync.json`, or `~/.config/budge/sync.json`, when the app starts. The same list can go on every device, because each one skips itself. With home-manager:
+`src/Syncer.zig` syncs with the beelding daemon once a second. It reads `/etc/budge/config.json` when the app starts, or the file in `$BUDGE_CONFIG_PATH`:
+
+```json
+{ "private_key_path": "/etc/beelding/id_ed25519", "uds_path": "/run/beelding/beelding.sock" }
+```
+
+The flake's `nixosModules.default` and `darwinModules.default` install the app, write that file, and set up the daemon:
 
 ```nix
-xdg.configFile."budge/sync.json".text = builtins.toJSON {
-  devices = [
-    { name = "desktop"; address = "100.x.y.z"; public_key = "ssh-ed25519 ..."; }
-    { name = "laptop"; address = "100.x.y.z"; public_key = "ssh-ed25519 ..."; }
-  ];
+programs.budge = {
+  enable = true;
+  users = [ "crockeo" ];
+};
+services.beelding = {
+  privateKeyFile = "/etc/beelding/id_ed25519";
+  settings = {
+    trusted_public_keys = [ "ssh-ed25519 ..." ];
+    udp.targets = [ "100.x.y.z:28460" ];
+  };
 };
 ```
 
-- **Keys** are generated on first launch as `device_key`, next to the database. Settings has a button to copy the public key. Don't copy `device_key` or the database to another device, because each needs its own.
-- **Existing keys** can be used by setting `private_key_path` in `sync.json` to the absolute path of an unencrypted Ed25519 key in the OpenSSH format, such as one from `ssh-keygen -t ed25519`. Budge never generates a key there: if it's missing or can't be read, syncing doesn't start and Settings shows why.
-- **Addresses** are the devices' Tailscale IPv4 addresses. Any other address is refused, and so is a device that announces itself from an address other than its own, because beelding doesn't encrypt.
-- **Ports:** UDP 45171 for finding devices, or the optional `port`, which must be the same everywhere. TCP uses a random port, so the firewall must trust the Tailscale interface.
+- **Users** are added to the daemon's group, which gives access to its socket. They have to log in again after the first switch. On macOS it defaults to `system.primaryUser`.
+- **The key** is the daemon's own, because beelding always trusts its own key. The daemon's group must be able to read it: `chgrp beelding` (`_beelding` on macOS) and `chmod 0440`.
+- **Addresses** belong in `udp.targets`, as the other devices' Tailscale addresses. The default is a broadcast, which Tailscale doesn't carry. Beelding doesn't encrypt, so don't open its ports to other networks.
 - **Conflicts:** the latest edit of a record wins.
-- **Both devices must be running** to sync. Nothing stores changes in between.
+- **The app can be closed** while devices sync, because the daemon keeps its own copy. Both daemons must be running.
 
 ## Steps
 
@@ -130,7 +140,7 @@ xdg.configFile."budge/sync.json".text = builtins.toJSON {
 9. **Restyle:** match budge's web app.
 10. **Import:** `budge-import`, and the export script in budge.
 11. **Package:** a Nix package with a launcher entry.
-12. **Sync:** over Tailscale, with devices from Nix and the status at the top right.
+12. **Sync:** over Tailscale, with devices from Nix and the status at the top right. Moved to the beelding daemon on 2026-12-27.
 
 ## Later
 

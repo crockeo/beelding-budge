@@ -2,7 +2,12 @@
   inputs = {
     beelding = {
       url = "github:crockeo/beelding";
-      flake = false;
+      inputs = {
+        flake-utils.follows = "flake-utils";
+        nixpkgs.follows = "nixpkgs";
+        zig-flake.follows = "zig-flake";
+        zls.follows = "zls";
+      };
     };
     flake-utils.url = "github:numtide/flake-utils";
     nixpkgs.url = "nixpkgs/nixos-26.11";
@@ -20,7 +25,25 @@
   };
 
   outputs = { self, beelding, flake-utils, nixpkgs, zig-flake, zls }:
-    flake-utils.lib.eachDefaultSystem (system:
+    let
+      package = { lib, pkgs, ... }: {
+        programs.budge.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+      };
+    in
+    {
+      darwinModules.default.imports = [
+        beelding.darwinModules.default
+        ./nix/modules/darwin.nix
+        package
+      ];
+
+      nixosModules.default.imports = [
+        beelding.nixosModules.default
+        ./nix/modules/nixos.nix
+        package
+      ];
+    }
+    // flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
         zig = zig-flake.packages.${system}.zig_0_17_1;
